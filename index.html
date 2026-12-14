@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta name="robots" content="noindex, nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Đi bộ trong sân khấu ảo Vạn Xuân</title>
+<meta name="claude:search" content="Mô hình 3D đi bộ góc nhìn thứ nhất trong một khu trưng bày LED gắn trên giàn giáo. Kéo cần bên trái để đi, vuốt bên phải để nhìn quanh, có nút nhảy tới các điểm nhìn. Nền tối, các tấm LED màu có tên và kích thước.">
+<style>
+/* VOICE: công cụ xem hiện trường, tối giản, không che cảnh
+   IDEA: kính ngắm của người đi xem lắp đặt trong đêm
+   PICTURE: chính cảnh 3D toàn màn hình
+   COLOUR and TYPE: nền than, chữ trắng, nhấn đỏ biển cụm; system-ui
+   LAYOUT: canvas full, thanh điểm nhìn trên cùng cuộn ngang, cần đi góc trái dưới */
+:root{color-scheme:dark;--acc:#e5322d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0c0d10;color:#eee;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
+canvas{display:block;touch-action:none}
+#bar{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;padding:10px 10px 0;overflow-x:auto;scrollbar-width:none;z-index:3;padding-top:max(10px,env(safe-area-inset-top))}
+#bar button{flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid #ffffff33;background:#000000a8;color:#fff;font:600 14px system-ui;backdrop-filter:blur(6px)}
+#bar button.on{background:var(--acc);border-color:var(--acc)}
+#bar button:focus-visible{outline:2px solid #fff}
+#hud{position:fixed;left:12px;bottom:12px;right:12px;pointer-events:none;color:#ffffffb0;font-size:12px;text-align:right;z-index:2;padding-bottom:env(safe-area-inset-bottom)}
+#load{position:fixed;inset:0;display:grid;place-items:center;z-index:5;background:#0c0d10;font-size:17px}
+#load b{display:block;font-size:34px;margin-top:6px;text-align:center}
+#joy{position:fixed;width:120px;height:120px;border-radius:50%;border:2px solid #ffffff55;background:#ffffff12;display:none;pointer-events:none;z-index:4;transform:translate(-50%,-50%)}
+#knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:#ffffffc0}
+#hint{position:fixed;left:12px;right:12px;margin:auto;width:fit-content;bottom:56px;background:#000000b8;padding:10px 16px;border-radius:12px;font-size:14px;text-align:center;z-index:3;max-width:92vw;transition:opacity .6s}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="load"><div>Đang tải sân khấu ảo…<b id="pct">0%</b></div></div>
+<div id="bar"></div>
+<div id="joy"><div id="knob"></div></div>
+<div id="hint">Kéo bên <b>trái</b> để đi · vuốt bên <b>phải</b> để nhìn<br>Máy tính: W A S D để đi, kéo chuột để nhìn, Shift chạy</div>
+<div id="hud">Mắt cao 1,6 m · lưới sàn 2 m · vị trí cụm ước theo render khách</div>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+{
+const R = new THREE.WebGLRenderer({antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio, 2));
+R.setSize(innerWidth, innerHeight);
+R.outputColorSpace = THREE.SRGBColorSpace;
+document.body.prepend(R.domElement);
+const S = new THREE.Scene();
+S.background = new THREE.Color(0x0c0d10);
+S.fog = new THREE.Fog(0x0c0d10, 35, 90);
+const C = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.05, 400);
+const fit = () => { C.aspect = innerWidth / innerHeight; C.fov = C.aspect < 1 ? 95 : 70; C.updateProjectionMatrix(); }; fit();
+C.rotation.order = 'YXZ';
+S.add(new THREE.HemisphereLight(0xbfc8ff, 0x202024, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(-10, 25, 12); S.add(sun);
+const grid = new THREE.GridHelper(140, 70, 0x3a3a40, 0x26262b); grid.position.set(14, 0.003, -6); S.add(grid);
+
+// toa do Blender (x,y,z) -> three (x, z, -y)
+const b = (x, y, z) => new THREE.Vector3(x, z, -y);
+const VIEWS = [
+  ['Đầu đại lộ', b(-11, 6.5, 1.6), b(25, 7, 2.2)],
+  ['Giữa đại lộ', b(12, 7, 1.6), b(36, 7, 2.2)],
+  ['Photobooth C1', b(3, 7, 1.6), b(4.5, 0.5, 1.8)],
+  ['Trước cổng', b(27, 7, 1.6), b(37.5, 7, 3.5)],
+  ['Từ cổng nhìn vào', b(35, 7, 1.6), b(0, 6, 2.2)],
+  ['Trên cao', b(-16.8, -23.2, 36.6), b(14.5, 7.3, 0)],
+];
+let yaw = 0, pitch = 0;
+function go(i){
+  const [, p, t] = VIEWS[i];
+  C.position.copy(p);
+  const d = t.clone().sub(p);
+  yaw = Math.atan2(-d.x, -d.z); pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+  document.querySelectorAll('#bar button').forEach((e, k) => e.classList.toggle('on', k === i));
+}
+const bar = document.getElementById('bar');
+bar.innerHTML = VIEWS.map((v, i) => `<button type="button" data-i="${i}">${v[0]}</button>`).join('');
+bar.addEventListener('click', e => { const t = e.target.closest('button'); if (t) go(+t.dataset.i); });
+
+const fail = e => { document.getElementById('load').textContent = 'Không tải được mô hình: ' + (e && e.message || e); };
+function onModel(g){
+  g.scene.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material, n = m.name || '';
+    if (n === 'LED') {
+      o.material = new THREE.MeshBasicMaterial({map: ledTex, side: THREE.DoubleSide});
+    } else if (n === 'LED_TRANG') {
+      o.material = new THREE.MeshBasicMaterial({color: 0xfff4e0});
+    } else if (n === 'GIAN_GIAO') {
+      o.material = new THREE.MeshStandardMaterial({color: 0x2c2c30, metalness: 0.4, roughness: 0.45});
+    } else if (n === 'SAN_NHA') {
+      o.material = new THREE.MeshStandardMaterial({color: 0x3b3c40, roughness: 0.8});
+    } else if (n === 'NGUOI') {
+      o.material = new THREE.MeshStandardMaterial({color: 0x8a8a90, roughness: 0.7});
+    } else if (m.isMeshStandardMaterial) { m.metalness = 0; }
+  });
+  S.add(g.scene);
+  document.getElementById('load').remove();
+  go(0);
+}
+// Link artifact chan fetch data: -> tu giai base64, dung GLB trong bo nho roi parse
+let texURL = null, ledTex = null;
+function toGLB(j){
+  const u = j.buffers[0].uri, b64 = u.slice(u.indexOf(',') + 1);
+  const bs = atob(b64), bin = new Uint8Array(bs.length);
+  for (let i = 0; i < bs.length; i++) bin[i] = bs.charCodeAt(i);
+  delete j.buffers[0].uri;
+  // tach anh map ra tu nap bang <img> (link chan fetch blob: cua ImageBitmapLoader)
+  if (j.images && j.images.length) {
+    const im = j.images[0], bv = j.bufferViews[im.bufferView];
+    texURL = URL.createObjectURL(new Blob([bin.slice(bv.byteOffset || 0, (bv.byteOffset || 0) + bv.byteLength)], {type: im.mimeType || 'image/png'}));
+    for (const m of j.materials || []) { delete m.emissiveTexture; if (m.pbrMetallicRoughness) delete m.pbrMetallicRoughness.baseColorTexture; }
+    delete j.textures; delete j.images; delete j.samplers;
+  }
+  let jb = new TextEncoder().encode(JSON.stringify(j));
+  const jl = Math.ceil(jb.length / 4) * 4, bl = Math.ceil(bin.length / 4) * 4;
+  const out = new Uint8Array(12 + 8 + jl + 8 + bl), dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+  dv.setUint32(12, jl, true); dv.setUint32(16, 0x4E4F534A, true);
+  out.fill(0x20, 20, 20 + jl); out.set(jb, 20);
+  const o2 = 20 + jl; dv.setUint32(o2, bl, true); dv.setUint32(o2 + 4, 0x004E4942, true); out.set(bin, o2 + 8);
+  return out.buffer;
+}
+async function loadModel(){
+  const pct = document.getElementById('pct');
+  const r = await fetch('sankhau.json'); if (!r.ok) throw new Error('HTTP ' + r.status);
+  const tot = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = []; let got = 0;
+  for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length;
+    pct.textContent = tot ? Math.round(got / tot * 100) + '%' : (got / 1048576).toFixed(1) + ' MB'; }
+  const txt = new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+  const glb = toGLB(JSON.parse(txt));
+  if (texURL) {
+    ledTex = await new THREE.TextureLoader().loadAsync(texURL);
+    ledTex.flipY = false; ledTex.colorSpace = THREE.SRGBColorSpace; ledTex.anisotropy = R.capabilities.getMaxAnisotropy();
+  }
+  new GLTFLoader().parse(glb, '', onModel, fail);
+}
+loadModel().catch(fail);
+
+// ---- dieu khien ----
+const keys = {}; let mv = {x: 0, y: 0};
+addEventListener('keydown', e => keys[e.code] = true);
+addEventListener('keyup', e => keys[e.code] = false);
+const joy = document.getElementById('joy'), knob = document.getElementById('knob');
+let joyId = null, lookId = null, jx = 0, jy = 0, lx = 0, ly = 0;
+const el = R.domElement;
+el.addEventListener('pointerdown', e => {
+  hideHint();
+  if (e.pointerType !== 'mouse' && e.clientX < innerWidth / 2 && joyId === null) {
+    joyId = e.pointerId; jx = e.clientX; jy = e.clientY;
+    joy.style.left = jx + 'px'; joy.style.top = jy + 'px'; joy.style.display = 'block';
+  } else if (lookId === null) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; }
+  el.setPointerCapture(e.pointerId);
+});
+el.addEventListener('pointermove', e => {
+  if (e.pointerId === joyId) {
+    let dx = e.clientX - jx, dy = e.clientY - jy; const l = Math.hypot(dx, dy), M = 55;
+    if (l > M) { dx *= M / l; dy *= M / l; }
+    knob.style.transform = `translate(${dx}px,${dy}px)`; mv = {x: dx / M, y: dy / M};
+  } else if (e.pointerId === lookId) {
+    const k = e.pointerType === 'mouse' ? 0.0045 : 0.006;
+    yaw -= (e.clientX - lx) * k; pitch -= (e.clientY - ly) * k;
+    pitch = Math.max(-1.45, Math.min(1.45, pitch)); lx = e.clientX; ly = e.clientY;
+  }
+});
+const up = e => {
+  if (e.pointerId === joyId) { joyId = null; mv = {x: 0, y: 0}; joy.style.display = 'none'; knob.style.transform = ''; }
+  if (e.pointerId === lookId) lookId = null;
+};
+el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+const hint = document.getElementById('hint');
+function hideHint(){ hint.style.opacity = 0; setTimeout(() => hint.remove && hint.remove(), 700); }
+
+const clock = new THREE.Clock();
+function frame(){
+  const dt = Math.min(clock.getDelta(), 0.05);
+  let f = -mv.y, s = mv.x;
+  if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1;
+  if (keys.KeyD || keys.ArrowRight) s += 1; if (keys.KeyA || keys.ArrowLeft) s -= 1;
+  const high = C.position.y > 4;
+  const sp = (high ? 12 : 2.2) * (keys.ShiftLeft || keys.ShiftRight ? 2.5 : 1);
+  if (f || s) {
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    C.position.x += (fx * f + -fz * s) * sp * dt;
+    C.position.z += (fz * f + fx * s) * sp * dt;
+  }
+  C.rotation.set(pitch, yaw, 0);
+  R.render(S, C);
+  requestAnimationFrame(frame);
+}
+frame();
+addEventListener('resize', () => { fit(); R.setSize(innerWidth, innerHeight); });
+}
+</script>
+</body>
+</html>
