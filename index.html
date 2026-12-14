@@ -177,7 +177,7 @@ function frame(){
   if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1;
   if (keys.KeyD || keys.ArrowRight) s += 1; if (keys.KeyA || keys.ArrowLeft) s -= 1;
   const high = C.position.y > 4;
-  const sp = (high ? 12 : 2.2) * (keys.ShiftLeft || keys.ShiftRight ? 2.5 : 1);
+  const sp = (high ? 24 : 4.4) * (keys.ShiftLeft || keys.ShiftRight ? 2.5 : 1);
   if (f || s) {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     C.position.x += (fx * f + -fz * s) * sp * dt;
