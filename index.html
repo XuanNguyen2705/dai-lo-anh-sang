@@ -25,10 +25,12 @@ canvas{display:block;touch-action:none}
 #load b{display:block;font-size:34px;margin-top:6px;text-align:center}
 #joy{position:fixed;width:120px;height:120px;border-radius:50%;border:2px solid #ffffff55;background:#ffffff12;display:none;pointer-events:none;z-index:4;transform:translate(-50%,-50%)}
 #knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:#ffffffc0}
-#ban{position:fixed;right:10px;top:calc(max(10px,env(safe-area-inset-top)) + 50px);display:flex;gap:0;z-index:3;border-radius:20px;overflow:hidden;border:1px solid #ffffff33;backdrop-filter:blur(6px)}
-#ban button{min-height:38px;padding:0 14px;border:0;background:#000000a8;color:#fff;font:600 14px system-ui}
-#ban button.on{background:#c9a45c;color:#111}
-#ban button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+#chon{position:fixed;right:10px;top:calc(max(10px,env(safe-area-inset-top)) + 50px);display:flex;flex-direction:column;align-items:flex-end;gap:6px;z-index:3}
+.seg{display:flex;border-radius:20px;overflow:hidden;border:1px solid #ffffff33;backdrop-filter:blur(6px)}
+.seg button{min-height:38px;padding:0 14px;border:0;background:#000000a8;color:#fff;font:600 14px system-ui}
+.seg button.on{background:#c9a45c;color:#111}
+.seg button:disabled{color:#ffffff55}
+.seg button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 #hint{position:fixed;left:12px;right:12px;margin:auto;width:fit-content;bottom:56px;background:#000000b8;padding:10px 16px;border-radius:12px;font-size:14px;text-align:center;z-index:3;max-width:92vw;transition:opacity .6s}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -36,7 +38,8 @@ canvas{display:block;touch-action:none}
 <body>
 <div id="load"><div>Đang tải sân khấu ảo…<b id="pct">0%</b></div></div>
 <div id="bar"></div>
-<div id="ban" role="group" aria-label="Chọn bản màu"><button type="button" data-b="hophach">Hổ phách</button><button type="button" data-b="den">Tone đen</button></div>
+<div id="chon"><div id="scene" class="seg" role="group" aria-label="Chọn scene"><button type="button" data-s="s1">Scene 1</button><button type="button" data-s="s2">Scene 2</button></div>
+<div id="ban" class="seg" role="group" aria-label="Chọn bản màu"><button type="button" data-b="hophach">Hổ phách</button><button type="button" data-b="den">Tone đen</button></div></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="hint">Kéo bên <b>trái</b> để đi · vuốt bên <b>phải</b> để nhìn<br>Máy tính: W A S D để đi, kéo chuột để nhìn, Shift chạy</div>
 <div id="hud">Mắt cao 1,6 m · lưới sàn 2 m · vị trí cụm ước theo render khách</div>
@@ -104,20 +107,34 @@ function onModel(g){
 }
 // Link artifact chan fetch data: -> tu giai base64, dung GLB trong bo nho roi parse
 let texURL = null, ledTex = null;
-// 2 ban mau S1 (15/12): anh map LED 4096x1154 rieng, doi texture tren moi tam LED. ?ban=den de mo thang ban den
-const BANS = {hophach: 'map_hophach.jpg?v=1512', den: 'map_den.jpg?v=1512'}, ledMats = [], texCache = {};
-let ban = new URLSearchParams(location.search).get('ban') === 'den' ? 'den' : 'hophach';
-async function loadTex(k){
-  if (!texCache[k]) { const t = await new THREE.TextureLoader().loadAsync(BANS[k]);
-    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = R.capabilities.getMaxAnisotropy(); texCache[k] = t; }
-  return texCache[k];
+// Scene 1 / Scene 2 x 2 ban mau (15/12): moi to hop 1 anh map LED 4096x1154, doi texture tren moi tam LED. ?scene=s2&ban=den de mo thang
+const V = 'v=1512b';
+const BANS = {s1: {hophach: 'map_hophach.jpg', den: 'map_den.jpg'}, s2: {hophach: 'map_s2_hophach.jpg', den: 'map_s2_den.jpg'}};
+const ledMats = [], texCache = {}, coSan = {};
+const Q = new URLSearchParams(location.search);
+let scene = Q.get('scene') === 's2' ? 's2' : 's1', ban = Q.get('ban') === 'den' ? 'den' : 'hophach';
+async function co(sc, b){ const u = BANS[sc][b] + '?' + V; if (coSan[u] === undefined) { try { coSan[u] = (await fetch(u, {method: 'HEAD'})).ok; } catch (e) { coSan[u] = false; } } return coSan[u]; }
+async function loadTex(sc, b){
+  const u = BANS[sc][b] + '?' + V;
+  if (!texCache[u]) { const t = await new THREE.TextureLoader().loadAsync(u);
+    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = R.capabilities.getMaxAnisotropy(); texCache[u] = t; }
+  return texCache[u];
 }
-function markBan(){ document.querySelectorAll('#ban button').forEach(e => e.classList.toggle('on', e.dataset.b === ban)); }
-document.getElementById('ban').addEventListener('click', async e => {
-  const t = e.target.closest('button'); if (!t || t.dataset.b === ban) return;
-  ban = t.dataset.b; markBan();
-  try { const tx = await loadTex(ban); ledTex = tx; for (const m of ledMats) { m.map = tx; m.needsUpdate = true; } } catch (err) { console.error(err); }
-});
+async function markBan(){
+  document.querySelectorAll('#scene button').forEach(e => e.classList.toggle('on', e.dataset.s === scene));
+  for (const e of document.querySelectorAll('#ban button')) {
+    const ok = await co(scene, e.dataset.b); e.disabled = !ok;
+    e.textContent = (e.dataset.b === 'den' ? 'Tone đen' : 'Hổ phách') + (ok ? '' : ' (chờ)');
+    e.classList.toggle('on', e.dataset.b === ban);
+  }
+}
+async function apply(){
+  if (!(await co(scene, ban))) ban = 'hophach';
+  await markBan();
+  try { const tx = await loadTex(scene, ban); ledTex = tx; for (const m of ledMats) { m.map = tx; m.needsUpdate = true; } } catch (err) { console.error(err); }
+}
+document.getElementById('ban').addEventListener('click', e => { const t = e.target.closest('button'); if (!t || t.disabled || t.dataset.b === ban) return; ban = t.dataset.b; apply(); });
+document.getElementById('scene').addEventListener('click', e => { const t = e.target.closest('button'); if (!t || t.dataset.s === scene) return; scene = t.dataset.s; apply(); });
 markBan();
 function toGLB(j){
   const u = j.buffers[0].uri, b64 = u.slice(u.indexOf(',') + 1);
@@ -148,7 +165,7 @@ async function loadModel(){
     pct.textContent = tot ? Math.round(got / tot * 100) + '%' : (got / 1048576).toFixed(1) + ' MB'; }
   const txt = new TextDecoder().decode(await new Blob(parts).arrayBuffer());
   const glb = toGLB(JSON.parse(txt));
-  try { ledTex = await loadTex(ban); }
+  try { if (!(await co(scene, ban))) ban = 'hophach'; ledTex = await loadTex(scene, ban); markBan(); }
   catch (err) {
     if (texURL) {
       ledTex = await new THREE.TextureLoader().loadAsync(texURL);
