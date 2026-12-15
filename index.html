@@ -108,13 +108,26 @@ function onModel(g){
 // Link artifact chan fetch data: -> tu giai base64, dung GLB trong bo nho roi parse
 let texURL = null, ledTex = null;
 // Scene 1 / Scene 2 x 2 ban mau (15/12): moi to hop 1 anh map LED 4096x1154, doi texture tren moi tam LED. ?scene=s2&ban=den de mo thang
-const V = 'v=1512b';
+const V = 'v=1512c';
 const BANS = {s1: {hophach: 'map_hophach.jpg', den: 'map_den.jpg'}, s2: {hophach: 'map_s2_hophach.jpg', den: 'map_s2_den.jpg'}};
 const ledMats = [], texCache = {}, coSan = {};
 const Q = new URLSearchParams(location.search);
 let scene = Q.get('scene') === 's2' ? 's2' : 's1', ban = Q.get('ban') === 'den' ? 'den' : 'hophach';
+async function coU(u){ if (coSan[u] === undefined) { try { coSan[u] = (await fetch(u, {method: 'HEAD'})).ok; } catch (e) { coSan[u] = false; } } return coSan[u]; }
 async function co(sc, b){ const u = BANS[sc][b] + '?' + V; if (coSan[u] === undefined) { try { coSan[u] = (await fetch(u, {method: 'HEAD'})).ok; } catch (e) { coSan[u] = false; } } return coSan[u]; }
+// Scene 2 dong (15/12): co mp4 thi chay video (IN 12 s + LOOP 10 s), khong co thi dung anh JPG
+const VIDS = {s2: {hophach: 'map_s2_hophach.mp4', den: 'map_s2_den.mp4'}};
+let vidCur = null;
 async function loadTex(sc, b){
+  if (vidCur) { vidCur.pause(); vidCur = null; }
+  const vu = VIDS[sc] && VIDS[sc][b] ? VIDS[sc][b] + '?' + V : null;
+  if (vu && (await coU(vu))) {
+    if (!texCache[vu]) { const v = document.createElement('video');
+      Object.assign(v, {src: vu, muted: true, loop: true, playsInline: true, crossOrigin: 'anonymous', preload: 'auto'});
+      v.setAttribute('playsinline', ''); const t = new THREE.VideoTexture(v);
+      t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; texCache[vu] = t; }
+    const t = texCache[vu]; vidCur = t.image; vidCur.currentTime = 0; vidCur.play().catch(() => {}); return t;
+  }
   const u = BANS[sc][b] + '?' + V;
   if (!texCache[u]) { const t = await new THREE.TextureLoader().loadAsync(u);
     t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = R.capabilities.getMaxAnisotropy(); texCache[u] = t; }
@@ -184,7 +197,7 @@ const joy = document.getElementById('joy'), knob = document.getElementById('knob
 let joyId = null, lookId = null, jx = 0, jy = 0, lx = 0, ly = 0;
 const el = R.domElement;
 el.addEventListener('pointerdown', e => {
-  hideHint();
+  hideHint(); if (vidCur && vidCur.paused) vidCur.play().catch(() => {});
   if (e.pointerType !== 'mouse' && e.clientX < innerWidth / 2 && joyId === null) {
     joyId = e.pointerId; jx = e.clientX; jy = e.clientY;
     joy.style.left = jx + 'px'; joy.style.top = jy + 'px'; joy.style.display = 'block';
