@@ -109,7 +109,7 @@ function onModel(g){
 // Link artifact chan fetch data: -> tu giai base64, dung GLB trong bo nho roi parse
 let texURL = null, ledTex = null;
 // Scene 1 / 2 / 3 (S3 9 do thi poster gouache, 15/12) x ban mau (15/12): moi to hop 1 anh map LED 4096x1154, doi texture tren moi tam LED. ?scene=s2&ban=den de mo thang
-const V = 'v=1512s3h';
+const V = 'v=1512s3i';
 const BANS = {s1: {hophach: 'map_hophach.jpg', den: 'map_den.jpg'}, s2: {hophach: 'map_s2_hophach.jpg', den: 'map_s2_den.jpg'}, s3: {hophach: 'map_s3_hophach.jpg', den: 'map_s3_den.jpg'}};
 const ledMats = [], texCache = {}, coSan = {};
 const Q = new URLSearchParams(location.search);
@@ -118,14 +118,20 @@ async function coU(u){ if (coSan[u] === undefined) { try { coSan[u] = (await fet
 async function co(sc, b){ const u = BANS[sc][b] + '?' + V; if (coSan[u] === undefined) { try { coSan[u] = (await fetch(u, {method: 'HEAD'})).ok; } catch (e) { coSan[u] = false; } } return coSan[u]; }
 // Scene 2 dong (15/12): co mp4 thi chay video (IN 12 s + LOOP 10 s), khong co thi dung anh JPG
 const VIDS = {s2: {hophach: 'map_s2_hophach.mp4', den: 'map_s2_den.mp4'}};
-let vidCur = null;
+// 15/12: dien thoai / iPad khong nap noi video 4096 -> ban nhe 2048 (_dt.mp4); video loi thi tu ve anh JPG
+const DT = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 900;
+const VIDS_DT = {s2: {hophach: 'map_s2_hophach_dt.mp4'}};
+let vidCur = null; const vidLoi = {};
 async function loadTex(sc, b){
   if (vidCur) { vidCur.pause(); vidCur = null; }
-  const vu = VIDS[sc] && VIDS[sc][b] ? VIDS[sc][b] + '?' + V : null;
+  const vsrc = (DT && VIDS_DT[sc] && VIDS_DT[sc][b]) || (VIDS[sc] && VIDS[sc][b]);
+  const vu = vsrc && !vidLoi[sc + b] ? vsrc + '?' + V : null;
   if (vu && (await coU(vu))) {
     if (!texCache[vu]) { const v = document.createElement('video');
       Object.assign(v, {src: vu, muted: true, loop: true, playsInline: true, crossOrigin: 'anonymous', preload: 'auto'});
-      v.setAttribute('playsinline', ''); const t = new THREE.VideoTexture(v);
+      v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
+      v.addEventListener('error', () => { vidLoi[sc + b] = true; delete texCache[vu]; if (scene === sc && ban === b) apply(); });
+      const t = new THREE.VideoTexture(v);
       t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; texCache[vu] = t; }
     const t = texCache[vu]; vidCur = t.image; vidCur.currentTime = 0; vidCur.play().catch(() => {}); return t;
   }
@@ -177,7 +183,7 @@ async function loadModel(){
   const r = await fetch('sankhau.json'); if (!r.ok) throw new Error('HTTP ' + r.status);
   const tot = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = []; let got = 0;
   for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length;
-    pct.textContent = tot ? Math.round(got / tot * 100) + '%' : (got / 1048576).toFixed(1) + ' MB'; }
+    pct.textContent = tot ? Math.min(99, Math.round(got / tot * 100)) + '%' : (got / 1048576).toFixed(1) + ' MB'; }
   const txt = new TextDecoder().decode(await new Blob(parts).arrayBuffer());
   const glb = toGLB(JSON.parse(txt));
   try { if (!(await co(scene, ban))) ban = 'hophach'; ledTex = await loadTex(scene, ban); markBan(); }
