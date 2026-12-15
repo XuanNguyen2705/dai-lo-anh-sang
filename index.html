@@ -26,6 +26,7 @@ canvas{display:block;touch-action:none}
 #joy{position:fixed;width:120px;height:120px;border-radius:50%;border:2px solid #ffffff55;background:#ffffff12;display:none;pointer-events:none;z-index:4;transform:translate(-50%,-50%)}
 #knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:#ffffffc0}
 #chon{position:fixed;right:10px;top:calc(max(10px,env(safe-area-inset-top)) + 50px);display:flex;flex-direction:column;align-items:flex-end;gap:6px;z-index:3}
+.seg button[hidden]{display:none!important}
 .seg{display:flex;border-radius:20px;overflow:hidden;border:1px solid #ffffff33;backdrop-filter:blur(6px)}
 .seg button{min-height:38px;padding:0 14px;border:0;background:#000000a8;color:#fff;font:600 14px system-ui}
 .seg button.on{background:#c9a45c;color:#111}
@@ -108,7 +109,7 @@ function onModel(g){
 // Link artifact chan fetch data: -> tu giai base64, dung GLB trong bo nho roi parse
 let texURL = null, ledTex = null;
 // Scene 1 / Scene 2 x 2 ban mau (15/12): moi to hop 1 anh map LED 4096x1154, doi texture tren moi tam LED. ?scene=s2&ban=den de mo thang
-const V = 'v=1512d';
+const V = 'v=1512e';
 const BANS = {s1: {hophach: 'map_hophach.jpg', den: 'map_den.jpg'}, s2: {hophach: 'map_s2_hophach.jpg', den: 'map_s2_den.jpg'}};
 const ledMats = [], texCache = {}, coSan = {};
 const Q = new URLSearchParams(location.search);
@@ -138,6 +139,7 @@ async function markBan(){
   for (const e of document.querySelectorAll('#ban button')) {
     const ok = await co(scene, e.dataset.b); e.disabled = !ok;
     e.textContent = (e.dataset.b === 'den' ? 'Tone đen' : (scene === 's2' ? 'Gold glass' : 'Hổ phách')) + (ok ? '' : ' (chờ)');
+    e.hidden = !ok && e.dataset.b === 'den';   // 15/12 user bo tone den (S2; S1 bo khi xoa map_den.jpg) -> an nut
     e.classList.toggle('on', e.dataset.b === ban);
   }
 }
