@@ -39,7 +39,7 @@ canvas{display:block;touch-action:none}
 <body>
 <div id="load"><div>Đang tải sân khấu ảo…<b id="pct">0%</b></div></div>
 <div id="bar"></div>
-<div id="chon"><div id="scene" class="seg" role="group" aria-label="Chọn scene"><button type="button" data-s="s1">Scene 1</button><button type="button" data-s="s2">Scene 2</button></div>
+<div id="chon"><div id="scene" class="seg" role="group" aria-label="Chọn scene"><button type="button" data-s="s1">Scene 1</button><button type="button" data-s="s2">Scene 2</button><button type="button" data-s="s3">Scene 3</button></div>
 <div id="ban" class="seg" role="group" aria-label="Chọn bản màu"><button type="button" data-b="hophach">Hổ phách</button><button type="button" data-b="den">Tone đen</button></div></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="hint">Kéo bên <b>trái</b> để đi · vuốt bên <b>phải</b> để nhìn<br>Máy tính: W A S D để đi, kéo chuột để nhìn, Shift chạy</div>
@@ -108,12 +108,12 @@ function onModel(g){
 }
 // Link artifact chan fetch data: -> tu giai base64, dung GLB trong bo nho roi parse
 let texURL = null, ledTex = null;
-// Scene 1 / Scene 2 x 2 ban mau (15/12): moi to hop 1 anh map LED 4096x1154, doi texture tren moi tam LED. ?scene=s2&ban=den de mo thang
-const V = 'v=1512f';
-const BANS = {s1: {hophach: 'map_hophach.jpg', den: 'map_den.jpg'}, s2: {hophach: 'map_s2_hophach.jpg', den: 'map_s2_den.jpg'}};
+// Scene 1 / 2 / 3 (S3 9 do thi poster gouache, 15/12) x ban mau (15/12): moi to hop 1 anh map LED 4096x1154, doi texture tren moi tam LED. ?scene=s2&ban=den de mo thang
+const V = 'v=1512s3';
+const BANS = {s1: {hophach: 'map_hophach.jpg', den: 'map_den.jpg'}, s2: {hophach: 'map_s2_hophach.jpg', den: 'map_s2_den.jpg'}, s3: {hophach: 'map_s3_hophach.jpg', den: 'map_s3_den.jpg'}};
 const ledMats = [], texCache = {}, coSan = {};
 const Q = new URLSearchParams(location.search);
-let scene = Q.get('scene') === 's2' ? 's2' : 's1', ban = Q.get('ban') === 'den' ? 'den' : 'hophach';
+let scene = ['s2', 's3'].includes(Q.get('scene')) ? Q.get('scene') : 's1', ban = Q.get('ban') === 'den' ? 'den' : 'hophach';
 async function coU(u){ if (coSan[u] === undefined) { try { coSan[u] = (await fetch(u, {method: 'HEAD'})).ok; } catch (e) { coSan[u] = false; } } return coSan[u]; }
 async function co(sc, b){ const u = BANS[sc][b] + '?' + V; if (coSan[u] === undefined) { try { coSan[u] = (await fetch(u, {method: 'HEAD'})).ok; } catch (e) { coSan[u] = false; } } return coSan[u]; }
 // Scene 2 dong (15/12): co mp4 thi chay video (IN 12 s + LOOP 10 s), khong co thi dung anh JPG
@@ -138,7 +138,7 @@ async function markBan(){
   document.querySelectorAll('#scene button').forEach(e => e.classList.toggle('on', e.dataset.s === scene));
   for (const e of document.querySelectorAll('#ban button')) {
     const ok = await co(scene, e.dataset.b); e.disabled = !ok;
-    e.textContent = (e.dataset.b === 'den' ? 'Tone đen' : (scene === 's2' ? 'Gold glass' : 'Hổ phách')) + (ok ? '' : ' (chờ)');
+    e.textContent = (e.dataset.b === 'den' ? 'Tone đen' : (scene === 's2' ? 'Gold glass' : scene === 's3' ? 'Poster' : 'Hổ phách')) + (ok ? '' : ' (chờ)');
     e.hidden = !ok && e.dataset.b === 'den';   // 15/12 user bo tone den (S2; S1 bo khi xoa map_den.jpg) -> an nut
     e.classList.toggle('on', e.dataset.b === ban);
   }
